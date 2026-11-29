@@ -114,6 +114,7 @@ is saved locally in `storage/`.
 | File | Purpose |
 | --- | --- |
 | `chat.py` | CLI conversation, system prompt and document-grounded answers |
+| `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
 | `read_pdf.py` | Load PDF, Markdown and text with source metadata |
 | `chunk_text.py` | Split text into overlapping chunks |
 | `create_index.py` | Create/rebuild embeddings and save the Qdrant index |
@@ -121,7 +122,10 @@ is saved locally in `storage/`.
 | `.env.example` | Example environment settings, without secrets |
 | `requirements.txt` | Python dependencies |
 
-To change the assistant's instructions, edit `SYSTEM_PROMPT` near the top of `chat.py`.
+To change role and tone, edit `SYSTEM_PROMPT` near the top of `chat.py`.
+Edit `guardrails.md` to change grounding and safety rules; `UNKNOWN_ANSWER` in `chat.py`
+defines the fallback response. Restart chat to load edits; no index rebuild is needed.
+Chat startup stops if the guardrails file is missing, unreadable or empty.
 Changing the embedding model or chunking settings requires rebuilding the index.
 
 ## Common setup issues
