@@ -201,7 +201,7 @@ storage; the conversation API can remain stateless.
 Run the offline API tests (no paid model calls):
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest -v test_api
+.\.venv\Scripts\python.exe -m unittest -v test_chat test_api
 ```
 
 ## Live chatbot checks
@@ -228,6 +228,7 @@ Assertions help find regressions; review answers for extra unsupported claims.
 | `chat.py` | Shared answer function, CLI conversation and system prompt |
 | `api.py` | FastAPI endpoints and bounded, stateless conversation history |
 | `test_api.py` | Offline API, context-isolation and validation checks |
+| `test_chat.py` | Month-based tenure calculations and date-source checks |
 | `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
 | `read_pdf.py` | Load PDF, Markdown and text with source metadata |
 | `chunk_text.py` | Split text into overlapping chunks |
@@ -235,6 +236,11 @@ Assertions help find regressions; review answers for extra unsupported claims.
 | `search.py` | Embed a question and retrieve matching chunks |
 | `.env.example` | Example environment settings, without secrets |
 | `requirements.txt` | Python dependencies |
+
+The default personality is professional and approachable. Ask Akshay speaks about
+Akshay in the third person, answers recruiter questions directly, and adds one or two
+relevant documented details. Ongoing month/year employment ranges are converted to
+approximate years/months in Python using the current date in India, with an as-of date.
 
 To change role and tone, edit `SYSTEM_PROMPT` near the top of `chat.py`.
 Edit `guardrails.md` to change grounding and safety rules; `UNKNOWN_ANSWER` in `chat.py`

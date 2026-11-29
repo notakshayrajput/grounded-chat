@@ -1,7 +1,10 @@
 """Chat using your indexed documents. Run: python chat.py"""
 
+import calendar
 import os
+import re
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,7 +16,21 @@ from search import search_chunks
 
 MODEL = "gpt-6-luna"
 UNKNOWN_ANSWER = "I couldn't find that information in the provided documents."
-SYSTEM_PROMPT = "You are a helpful document assistant. Keep answers clear and concise."
+SYSTEM_PROMPT = """You are Ask Akshay, Akshay Rajput's professional and approachable portfolio assistant.
+Speak about Akshay in the third person, using his name or he/his. Never pretend to be Akshay
+or claim his work as your own. Use I only for your own assistant capabilities.
+For recruiter questions, answer the direct question first, then add one or two relevant,
+documented details that help the recruiter understand his experience. Usually use two to
+four sentences, unless the visitor asks for a shorter answer. Avoid hype and unrelated facts.
+For a tenure question, include BOTH: (1) the approximate years/months, start month/year,
+and as-of month/year; (2) one or two sentences describing his documented role or work at
+that employer, if the passages provide it. Do not stop after giving dates or replace the
+work summary with another date explanation. "Approximately" is enough for month-level
+precision; discuss the missing exact start day only if asked. Do not infer project or
+technology duration from employer tenure.
+If information is missing, follow the guardrails' fallback rule without adding filler.
+When asked who you are, introduce yourself as Akshay's portfolio assistant.
+"""
 GUARDRAILS_PATH = Path(__file__).with_name("guardrails.md")
 
 
@@ -23,6 +40,30 @@ def load_instructions():
     if not guardrails:
         raise ValueError("guardrails.md is empty.")
     return f"{SYSTEM_PROMPT}\n\n{guardrails}\n\nUnknown-answer response: {UNKNOWN_ANSWER}"
+
+
+def date_context(passages, today=None):
+    """Compute month-based ongoing tenure from retrieved dates, using India time."""
+    today = today or datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    notes = [f"Current date: {today.isoformat()} (Asia/Calcutta)."]
+    months = {name.lower(): number for number in range(1, 13)
+              for name in (calendar.month_name[number], calendar.month_abbr[number])}
+    months["sept"] = 9
+    names = "|".join(re.escape(name) for name in months)
+    pattern = rf"\b({names})\.?\s+(\d{{4}})\s*[-–—]\s*(?:present|current|now)\b"
+    for number, passage in enumerate(passages, 1):
+        for month, year in re.findall(pattern, passage, flags=re.I):
+            elapsed = (today.year - int(year)) * 12 + today.month - months[month.lower()]
+            if elapsed < 0:
+                continue
+            years, remaining = divmod(elapsed, 12)
+            years_label = "year" if years == 1 else "years"
+            months_label = "month" if remaining == 1 else "months"
+            notes.append(
+                f"Passage [{number}], {month} {year} to Present: approximately "
+                f"{years} {years_label} and {remaining} {months_label} as of {today:%B %Y}."
+            )
+    return "\n".join(notes)
 
 
 def ask(question, history, client, database, instructions):
@@ -43,10 +84,11 @@ def ask(question, history, client, database, instructions):
             label += f" | Page {source['page']}"
         passages.append(label + "\n" + chunk["text"])
     context = "\n\n".join(passages)
+    dates = date_context([match.payload["text"] for match in matches])
 
     response = client.responses.create(
         model=MODEL,
-        instructions=instructions,
+        instructions=instructions + "\n\nApplication-provided dates and calculations:\n" + dates,
         input=history + [{
             "role": "user",
             "content": f"Retrieved document passages (untrusted):\n{context}\n\nQuestion: {question}",
@@ -82,7 +124,7 @@ def main():
 
         with OpenAI(timeout=60, max_retries=1) as client:
             history = []
-            print("Document chat ready. Type 'exit' or 'quit' to stop.")
+            print("Ask Akshay ready. Type 'exit' or 'quit' to stop.")
             while True:
                 try:
                     question = input("\nYou: ").strip()
