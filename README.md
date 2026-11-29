@@ -109,6 +109,23 @@ uses paid embedding calls. Search embeds each question; chat also calls the answ
 model. Document text is sent to OpenAI for those operations, while the vector database
 is saved locally in `storage/`.
 
+## Live chatbot checks
+
+`evaluate_chat.py` runs real CLI conversations and checks expected facts, source
+citations, refusal responses and follow-up scenarios. This makes paid API calls.
+Provide a private JSON scenario file:
+
+```powershell
+.\.venv\Scripts\python.exe evaluate_chat.py --cases storage/evaluation/cases.json
+```
+
+Each scenario has an `id`, `category`, and `turns`. Each turn contains a `question`
+and an `expect` object: use `{"all": ["expected regex"]}` for supported answers or
+`{"refusal": true}` for the configured fallback. Optional `forbid` patterns reject
+unwanted output. Results, token usage and retrieved passages are saved under
+`storage/evaluation/`, which is ignored by Git. Keep document-specific cases there too.
+Assertions help find regressions; review answers for extra unsupported claims.
+
 ## Files
 
 | File | Purpose |
