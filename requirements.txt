@@ -2,3 +2,6 @@ openai>=3.60,<4
 python-dotenv>=1.2,<2
 pypdf>=7,<8
 qdrant-client>=1.15,<2
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+pydantic>=2,<3

@@ -1,6 +1,6 @@
 # Grounded Chat
 
-A small Python CLI chatbot that answers questions using your PDF, Markdown and text
+A small Python CLI and HTTP API chatbot that answers questions using your PDF, Markdown and text
 files. It uses OpenAI for embeddings and answers, and Qdrant for local vector storage.
 
 ## Setup
@@ -100,7 +100,7 @@ Run these from the repository folder:
 .\.venv\Scripts\python.exe chat.py
 ```
 
-After rebuilding, restart the chatbot so it opens the new index. A rebuild saves a
+After rebuilding, restart the chatbot or API so it opens the new index. A rebuild saves a
 replacement before switching to it; the previous index remains locally as a backup.
 Old and incomplete index folders are not automatically cleaned up.
 
@@ -108,6 +108,101 @@ Reading and chunking run locally without API calls. Creating/rebuilding the inde
 uses paid embedding calls. Search embeds each question; chat also calls the answer
 model. Document text is sent to OpenAI for those operations, while the vector database
 is saved locally in `storage/`.
+
+## Web API
+
+Start the local API with one worker:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Open [interactive API docs](http://127.0.0.1:8000/docs).
+`GET /health` checks that the app started; `POST /chat` answers a question.
+The index and guardrails must already exist before API startup.
+
+From a second PowerShell terminal:
+
+```powershell
+$headers = @{}
+# If API_ACCESS_KEY is configured, uncomment and enter that server access key:
+# $headers.Authorization = "Bearer your-api-access-key"
+
+$question = "Which programming languages are listed?"
+$body = @{ message = $question; history = @() } | ConvertTo-Json -Depth 5
+$reply = Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -Headers $headers -ContentType "application/json" -Body $body
+$reply
+```
+
+A response contains `answer` and `sources`. Each retrieved source has an `id`,
+`source` filename and optional PDF `page`; citation `[1]` refers to source ID 1.
+Source metadata describes retrieved passages, not necessarily every passage used.
+
+### Conversation context
+
+This API is **stateless**. The frontend keeps its conversation and sends recent
+messages with each new question. The response does not echo the full history.
+Append the user question and `answer` to frontend history after each successful reply.
+For example, a follow-up to the PowerShell request above:
+
+```powershell
+$history = @(
+    @{ role = "user"; content = $question },
+    @{ role = "assistant"; content = $reply.answer }
+)
+$body = @{ message = "Is React included among his technologies?"; history = $history } | ConvertTo-Json -Depth 5
+Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -Headers $headers -ContentType "application/json" -Body $body
+```
+
+- Send only `role` and `content` in history. Store source metadata separately for display.
+- History accepts only `user` and `assistant` roles, up to 10 messages, 4,000 characters
+  per message and 12,000 characters total. Drop oldest messages when necessary.
+- The new `message` is limited to 2,000 characters. Invalid requests return HTTP 422.
+- The server retrieves fresh document passages for every question. Do not send document
+  context, system prompts or guardrails from the frontend; extra fields are rejected.
+- Client history is untrusted. It helps interpret follow-ups and cannot establish facts
+  that are absent from the current retrieved passages.
+
+This keeps conversation handling simple and suitable for multiple API instances or
+future serverless hosting. If persistent chats across devices are needed later, store
+history in a shared database behind authenticated session IDs. Server sessions change
+where history is stored; they do not automatically remove the need to send relevant
+history to the model.
+
+### API settings and deployment
+
+These optional settings are in `.env.example` and your local `.env`:
+
+```dotenv
+API_ACCESS_KEY=
+API_REQUESTS_PER_MINUTE=20
+CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+```
+
+`API_ACCESS_KEY` protects `/chat` with `Authorization: Bearer <key>` when nonempty.
+A blank value allows unauthenticated local development. Keep this key and
+`OPENAI_API_KEY` on the server. For a public portfolio, have your portfolio backend
+proxy requests to the protected API; never embed a server key in browser code.
+
+`CORS_ORIGINS` is a comma-separated list of allowed browser origins. CORS controls
+browser access; it is not authentication. Set your actual frontend origin as needed.
+
+`API_REQUESTS_PER_MINUTE` limits chat attempts across the whole API process, not per
+visitor. Excess requests return HTTP 429 with `Retry-After`. The counter resets on
+restart and is not shared across instances; use platform/gateway limits when deploying.
+Provider failures return a generic HTTP 502 response without upstream request details.
+
+The local Qdrant client is shared and requests are serialized for thread safety.
+Use one API worker, and close the API before running CLI chat/search against the same
+local index. Restart the API after rebuilding the index or editing `guardrails.md`.
+Deploying multiple workers/instances will need a shared Qdrant service and durable
+storage; the conversation API can remain stateless.
+
+Run the offline API tests (no paid model calls):
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_api
+```
 
 ## Live chatbot checks
 
@@ -130,7 +225,9 @@ Assertions help find regressions; review answers for extra unsupported claims.
 
 | File | Purpose |
 | --- | --- |
-| `chat.py` | CLI conversation, system prompt and document-grounded answers |
+| `chat.py` | Shared answer function, CLI conversation and system prompt |
+| `api.py` | FastAPI endpoints and bounded, stateless conversation history |
+| `test_api.py` | Offline API, context-isolation and validation checks |
 | `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
 | `read_pdf.py` | Load PDF, Markdown and text with source metadata |
 | `chunk_text.py` | Split text into overlapping chunks |
