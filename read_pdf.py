@@ -1,4 +1,4 @@
-"""Print PDF, Markdown and text files from knowledge-base. Run: python read_pdf.py"""
+"""Read PDF, Markdown and text files from knowledge-base. Run: python read_pdf.py"""
 
 from pathlib import Path
 
@@ -9,36 +9,54 @@ KNOWLEDGE_BASE = Path(__file__).parent / "knowledge-base"
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".txt"}
 
 
-def main():
+def read_documents(folder=KNOWLEDGE_BASE):
+    """Return text with its filename and PDF page number (None for .md/.txt)."""
     files = sorted(
-        path for path in KNOWLEDGE_BASE.glob("*")
+        path for path in folder.glob("*")
         if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
     )
     if not files:
-        print(f"No documents found. Add PDF, .md or .txt files to: {KNOWLEDGE_BASE}")
-        return
+        print(f"No documents found. Add PDF, .md or .txt files to: {folder}")
+        return []
 
+    documents = []
     for file_path in files:
-        print(f"\n=== {file_path.name} ===")
         try:
             if file_path.suffix.lower() in {".md", ".txt"}:
                 text = file_path.read_text(encoding="utf-8-sig").strip()
-                print(text or "This file is empty.")
+                if text:
+                    documents.append({"text": text, "source": file_path.name, "page": None})
+                else:
+                    print(f"{file_path.name}: This file is empty.")
                 continue
 
             reader = PdfReader(file_path)
             if reader.is_encrypted:
-                print("This PDF is encrypted. Use an unencrypted copy.")
+                print(f"{file_path.name}: Encrypted PDF. Use an unencrypted copy.")
                 continue
 
             for page_number, page in enumerate(reader.pages, start=1):
                 text = (page.extract_text() or "").strip()
-                print(f"\n--- Page {page_number} ---")
-                print(text or "No text found on this page. It may need OCR.")
+                if text:
+                    documents.append({
+                        "text": text, "source": file_path.name, "page": page_number
+                    })
+                else:
+                    print(f"{file_path.name}, page {page_number}: No text found. It may need OCR.")
         except UnicodeError:
-            print("Could not decode this text file. Please save it as UTF-8.")
+            print(f"{file_path.name}: Could not decode text. Please save it as UTF-8.")
         except (OSError, PdfReadError) as error:
-            print(f"Could not read this file ({type(error).__name__}).")
+            print(f"{file_path.name}: Could not read file ({type(error).__name__}).")
+
+    return documents
+
+
+def main():
+    for document in read_documents():
+        print(f"\n=== {document['source']} ===")
+        if document["page"] is not None:
+            print(f"--- Page {document['page']} ---")
+        print(document["text"])
 
 
 if __name__ == "__main__":
