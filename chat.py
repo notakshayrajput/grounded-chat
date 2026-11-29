@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from openai import APIError, OpenAI
 from qdrant_client import QdrantClient
 
-from create_index import COLLECTION_NAME, DATABASE_PATH
+from create_index import COLLECTION_NAME, get_database_path
 from search import search_chunks
 
 MODEL = "gpt-6-luna"
@@ -30,11 +30,12 @@ def main():
     if not os.getenv("OPENAI_API_KEY", "").strip():
         print("Add your OPENAI_API_KEY to .env, then run this script again.")
         return
-    if not DATABASE_PATH.exists():
+    database_path = get_database_path()
+    if not database_path.exists():
         print("Run create_index.py first to create the document index.")
         return
 
-    with closing(QdrantClient(path=str(DATABASE_PATH))) as database:
+    with closing(QdrantClient(path=str(database_path))) as database:
         if not database.collection_exists(COLLECTION_NAME) or database.count(COLLECTION_NAME).count == 0:
             print("Run create_index.py first to create the document index.")
             return

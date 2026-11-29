@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from openai import APIError, OpenAI
 from qdrant_client import QdrantClient
 
-from create_index import COLLECTION_NAME, DATABASE_PATH, EMBEDDING_MODEL, VECTOR_SIZE
+from create_index import COLLECTION_NAME, EMBEDDING_MODEL, VECTOR_SIZE, get_database_path
 
 
 def search_chunks(question, client, database):
@@ -29,11 +29,12 @@ def main():
     if not os.getenv("OPENAI_API_KEY", "").strip():
         print("Add your OPENAI_API_KEY to .env first.")
         return 1
-    if not DATABASE_PATH.exists():
+    database_path = get_database_path()
+    if not database_path.exists():
         print("Run create_index.py first to create the document index.")
         return 1
 
-    with closing(QdrantClient(path=str(DATABASE_PATH))) as database:
+    with closing(QdrantClient(path=str(database_path))) as database:
         if not database.collection_exists(COLLECTION_NAME):
             print("Run create_index.py first to create the document index.")
             return 1
