@@ -11,6 +11,19 @@ from qdrant_client import QdrantClient
 from create_index import COLLECTION_NAME, DATABASE_PATH, EMBEDDING_MODEL, VECTOR_SIZE
 
 
+def search_chunks(question, client, database):
+    """Embed a question and retrieve the three closest document chunks."""
+    response = client.embeddings.create(
+        model=EMBEDDING_MODEL, input=question, dimensions=VECTOR_SIZE,
+    )
+    return database.query_points(
+        collection_name=COLLECTION_NAME,
+        query=response.data[0].embedding,
+        limit=3,
+        with_payload=True,
+    ).points
+
+
 def main():
     load_dotenv(Path(__file__).with_name(".env"))
     if not os.getenv("OPENAI_API_KEY", "").strip():
@@ -30,15 +43,7 @@ def main():
             if not question:
                 return 0
             with OpenAI(timeout=60, max_retries=1) as client:
-                response = client.embeddings.create(
-                    model=EMBEDDING_MODEL, input=question, dimensions=VECTOR_SIZE,
-                )
-            matches = database.query_points(
-                collection_name=COLLECTION_NAME,
-                query=response.data[0].embedding,
-                limit=3,
-                with_payload=True,
-            ).points
+                matches = search_chunks(question, client, database)
         except APIError as error:
             print(f"Search failed ({type(error).__name__}). Check key, billing or connection.")
             return 1
