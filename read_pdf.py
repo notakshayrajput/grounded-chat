@@ -1,11 +1,20 @@
 """Read PDF, Markdown and text files from knowledge-base. Run: python read_pdf.py"""
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-KNOWLEDGE_BASE = Path(__file__).parent / "knowledge-base"
+PROJECT_ROOT = Path(__file__).resolve().parent
+load_dotenv(PROJECT_ROOT / ".env")
+
+# Relative folder paths are resolved from the project, not the terminal's directory.
+KNOWLEDGE_BASE = Path(os.getenv("KNOWLEDGE_BASE_PATH") or "knowledge-base").expanduser()
+if not KNOWLEDGE_BASE.is_absolute():
+    KNOWLEDGE_BASE = PROJECT_ROOT / KNOWLEDGE_BASE
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".txt"}
 
 
