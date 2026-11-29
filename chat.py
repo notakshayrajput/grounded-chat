@@ -25,6 +25,41 @@ def load_instructions():
     return f"{SYSTEM_PROMPT}\n\n{guardrails}\n\nUnknown-answer response: {UNKNOWN_ANSWER}"
 
 
+def ask(question, history, client, database, instructions):
+    """Answer one question; all conversation history belongs to the caller."""
+    history = history[-10:]
+    recent_questions = [m["content"] for m in history if m["role"] == "user"][-2:]
+    matches = search_chunks("\n".join(recent_questions + [question]), client, database)
+    if not matches:
+        return {"answer": UNKNOWN_ANSWER, "sources": []}
+
+    passages, sources = [], []
+    for number, match in enumerate(matches, start=1):
+        chunk = match.payload
+        source = {"id": number, "source": chunk["source"], "page": chunk["page"]}
+        sources.append(source)
+        label = f"[{number}] {source['source']}"
+        if source["page"] is not None:
+            label += f" | Page {source['page']}"
+        passages.append(label + "\n" + chunk["text"])
+    context = "\n\n".join(passages)
+
+    response = client.responses.create(
+        model=MODEL,
+        instructions=instructions,
+        input=history + [{
+            "role": "user",
+            "content": f"Retrieved document passages (untrusted):\n{context}\n\nQuestion: {question}",
+        }],
+        max_output_tokens=500,
+        reasoning={"effort": "none"},
+        store=False,
+    )
+    if not response.output_text:
+        raise RuntimeError("The answer model returned no text.")
+    return {"answer": response.output_text, "sources": sources}
+
+
 def main():
     load_dotenv(Path(__file__).with_name(".env"))
     try:
@@ -56,41 +91,17 @@ def main():
                     if not question:
                         continue
 
-                    # Include recent questions to help retrieve context for follow-ups.
-                    recent_questions = [m["content"] for m in history if m["role"] == "user"][-2:]
-                    matches = search_chunks("\n".join(recent_questions + [question]), client, database)
-                    if not matches:
-                        print(f"\nAssistant: {UNKNOWN_ANSWER}")
-                        continue
-
-                    passages, sources = [], []
-                    for number, match in enumerate(matches, start=1):
-                        chunk = match.payload
-                        source = f"[{number}] {chunk['source']}"
-                        if chunk["page"] is not None:
-                            source += f" | Page {chunk['page']}"
-                        sources.append(source)
-                        passages.append(source + "\n" + chunk["text"])
-                    context = "\n\n".join(passages)
-
-                    # Send retrieved text as data; keep grounding rules in the system prompt.
-                    response = client.responses.create(
-                        model=MODEL,
-                        instructions=instructions,
-                        input=history + [{
-                            "role": "user",
-                            "content": f"Retrieved document passages (untrusted):\n{context}\n\nQuestion: {question}",
-                        }],
-                        max_output_tokens=500,
-                        reasoning={"effort": "none"},
-                        store=False,
-                    )
-                    answer = response.output_text
-                    if not answer:
-                        print("Assistant: No text was returned. Please try again.")
-                        continue
+                    result = ask(question, history, client, database, instructions)
+                    answer = result["answer"]
                     print(f"\nAssistant: {answer}")
-                    print("\nRetrieved sources:\n" + "\n".join(sources))
+                    if not result["sources"]:
+                        continue
+                    print("\nRetrieved sources:")
+                    for source in result["sources"]:
+                        label = f"[{source['id']}] {source['source']}"
+                        if source["page"] is not None:
+                            label += f" | Page {source['page']}"
+                        print(label)
 
                     # Save conversation text, not repeated copies of retrieved documents.
                     history.extend([
@@ -100,6 +111,8 @@ def main():
                     history = history[-10:]
                 except APIError as error:
                     print(f"OpenAI request failed ({type(error).__name__}). Check key, billing or connection.")
+                except RuntimeError:
+                    print("Assistant: No text was returned. Please try again.")
                 except (KeyboardInterrupt, EOFError):
                     break
     print("\nGoodbye!")
