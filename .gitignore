@@ -3,3 +3,4 @@
 __pycache__/
 storage/
 knowledge-base/
+local.settings.json

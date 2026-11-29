@@ -1,0 +1,16 @@
+.git/
+.venv/
+.vscode/
+__pycache__/
+**/__pycache__/
+*.pyc
+.env
+.env.*
+local.settings*.json
+storage/
+knowledge-base/
+test_*.py
+evaluate_chat.py
+README.md
+CLIENT_INTEGRATION_HANDOFF.md
+AZURE_SETUP.md

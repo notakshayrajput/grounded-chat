@@ -206,6 +206,12 @@ Run the offline API tests (no paid model calls):
 .\.venv\Scripts\python.exe -m unittest -v test_chat test_api
 ```
 
+## Azure Functions
+
+See [Azure setup](AZURE_SETUP.md) for the local Functions host and required Azure
+settings. The wrapper preserves the existing API routes and conversation handling.
+Cloud vector storage must be configured before deployment.
+
 ## Live chatbot checks
 
 `evaluate_chat.py` runs real CLI conversations and checks expected facts, source
@@ -229,6 +235,11 @@ Assertions help find regressions; review answers for extra unsupported claims.
 | --- | --- |
 | `chat.py` | Shared answer function, CLI conversation and system prompt |
 | `api.py` | FastAPI endpoints and bounded, stateless conversation history |
+| `function_app.py` | Azure Functions wrapper for the existing API |
+| `host.json` | Functions host configuration and routes |
+| `local.settings.example.json` | Local Functions runtime settings template |
+| `.funcignore` | Files excluded from Azure publishing |
+| `AZURE_SETUP.md` | Local Functions commands and cloud settings |
 | `test_api.py` | Offline API, context-isolation and validation checks |
 | `test_chat.py` | Month-based tenure calculations and date-source checks |
 | `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
