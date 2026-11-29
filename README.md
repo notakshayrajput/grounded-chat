@@ -111,6 +111,8 @@ is saved locally in `storage/`.
 
 ## Web API
 
+For embedding the widget in a portfolio, see the [client integration handoff](CLIENT_INTEGRATION_HANDOFF.md).
+
 Start the local API with one worker:
 
 ```powershell
