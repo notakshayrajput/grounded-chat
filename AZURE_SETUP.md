@@ -121,7 +121,10 @@ The API was deployed and verified on 30 November 2026 at
 `https://ask-akshay-api-39274.azurewebsites.net`. Health returned HTTP 200,
 unauthenticated chat returned HTTP 401, and authenticated professional, personal
 and unsupported-question checks all returned HTTP 200 with the expected behavior.
-The free Qdrant cluster is in AWS Seoul and contains seven published passages.
+The free Qdrant cluster is in AWS Seoul. The approved knowledge refresh contains
+17 published chunks, including 10 from the confirmed professional profile. Remote
+payloads were verified against the rebuilt local index, and the previous collection
+was retained for rollback.
 The public portfolio connection is live on `https://www.akshayrajput.in/` and
 `https://akshayrajput.in/`. Cloudflare Pages project `resumewebsite` has an
 encrypted `CHAT_API_ACCESS_KEY` and the `CHAT_QUOTA` D1 binding. The D1 database
@@ -130,9 +133,8 @@ Live checks covered both domains, professional answers, conversation follow-ups,
 personal-profile retrieval, invalid origins, input validation, browser-visible
 credentials, and the actual widget's answer display and New chat behavior.
 
-The portfolio was published using Wrangler because the Git push required GitHub
-authentication. Website changes are saved in the local portfolio repository;
-push its main branch after completing GitHub sign-in to synchronize the source.
+The portfolio was initially published using Wrangler. Both repositories are now
+synchronized to GitHub, and Cloudflare production serves the committed portfolio UI.
 The proxy uses `redirect: "manual"` and rejects non-success responses, avoiding
 the unsupported redirect mode in the selected Cloudflare compatibility runtime.
 
