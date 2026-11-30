@@ -5,7 +5,9 @@
 Embed **Ask Akshay** as a chat widget in the portfolio. The assistant is professional
 and approachable, speaks about Akshay in the third person, and answers from the
 indexed documents. Recruiter answers lead with the requested information and add
-relevant documented work details. Tenure is calculated by the backend with an as-of date.
+relevant documented work details. Experience uses the owner-confirmed summaries of
+5 years for professional and confirmed non-AI technology experience and 4 years for AI,
+without specific dates or month counts.
 
 Suggested opening text, displayed locally without an API call:
 
@@ -110,16 +112,14 @@ client-provided document passages, system instructions, or guardrails.
 
 ```json
 {
-  "answer": "A document-grounded answer with a citation. [1]",
-  "sources": [
-    {"id": 1, "source": "resume.pdf", "page": 1}
-  ]
+  "answer": "Akshay has 5 years of ASP.NET experience.",
+  "sources": []
 }
 ```
 
 This is an illustrative response shape. `answer` is text and may contain Markdown.
-For Markdown/text documents, `page` is `null`. Sources describe retrieved passages;
-not every returned source is necessarily used in the answer. An unsupported question
+The `sources` field remains empty for compatibility. Document metadata, filenames,
+page numbers, and citations are not displayed. An unsupported question
 can still return HTTP 200 with the configured missing-information response.
 
 ## Conversation history ownership
@@ -130,10 +130,10 @@ Use **stateless requests** for this version:
 - For each request, send the new question plus a recent history suffix within the limits.
 - The backend retrieves fresh passages each time. Do not resend retrieved chunks or sources.
 - After success, append the user question and returned answer to local conversation state.
-  Keep `sources` alongside that answer for rendering, outside the API history payload.
+  Do not render `sources`; grounding is internal.
 - The response does not return an updated history or a session ID.
 - A failed/pending request is not a completed exchange. Retry it without duplicating history.
-- "New chat" clears client exchanges and citation state. Reload also clears in-memory history.
+- "New chat" clears client exchanges. Reload also clears in-memory history.
 
 If persistent/cross-device chats are needed later, add authenticated session IDs backed
 by a shared database. Server sessions change where history lives, not automatically
@@ -202,20 +202,16 @@ On submit, trim the question, call `askPortfolio(question, exchanges)`, then app
 Do not put keys in this function. If the newest exchange cannot fit history limits,
 `buildHistory` sends an empty history; it does not alter the visible conversation.
 
-## Widget behavior and citations
+## Widget behavior and source privacy
 
 - Use a chat panel/button titled **Ask Akshay** and the greeting above.
 - Disable additional sends while one request is pending, and show a loading indicator.
   The API returns one complete JSON response; streaming/SSE is not implemented.
 - Render model text as plain text or safely rendered Markdown with raw HTML disabled.
   Never assign model output to `innerHTML` directly.
-- Resolve `[1]`, `[2]`, etc. against that answer's own `sources` array. IDs restart
-  for every answer and are not global document/chunk IDs.
-- Show filename and PDF page when present. There are no PDF/download URLs in this API;
-  do not invent links into `storage/` or `knowledge-base/`. A public resume link would
-  need a separately configured, approved URL in the portfolio.
-- If listing all metadata, label it "Retrieved sources". Preserve source IDs even if
-  multiple passages share the same filename/page.
+- Do not render source lists, filenames, PDF pages, or numeric citations.
+- The proxy also strips metadata from older upstream responses during deployment.
+- Do not invent links into `storage/` or `knowledge-base/`.
 - Exclude the greeting, loading/error messages and source UI metadata from history.
 
 ## Error handling
@@ -239,11 +235,11 @@ limits in the portfolio backend/gateway too.
 
 ## Client acceptance checks
 
-1. The widget obtains an answer and sources from the API without browser-visible keys.
+1. The widget obtains an answer and an empty sources array without browser-visible keys.
 2. A follow-up sends the previous completed exchange and stays in the same conversation.
 3. A missing/unrelated question displays the backend's refusal without adding invented facts.
 4. New chat clears history, and two visitors never share conversation state.
-5. Source labels resolve per answer, including `page: null` and repeated filenames.
+5. No citations, document names, pages, or source lists appear in public chat.
 6. Loading, validation failures, rate limits and manual retries preserve message order.
 7. Requests contain only `message` and optional `history` with `role`/`content` entries.
 8. Production traffic uses the portfolio proxy and HTTPS; the proxy route is implemented

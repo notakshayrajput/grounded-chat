@@ -11,6 +11,8 @@ storage/
 knowledge-base/
 test_*.py
 evaluate_chat.py
+INTERVIEW_QA_REVIEW.md
 README.md
 CLIENT_INTEGRATION_HANDOFF.md
 AZURE_SETUP.md
+deploy/

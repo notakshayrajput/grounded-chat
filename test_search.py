@@ -100,7 +100,9 @@ class RetrievalFilterTests(unittest.TestCase):
     def test_personal_followup_can_retrieve_profile(self):
         result = chat.ask("Tell me more", [{"role": "user", "content": "What are his hobbies?"}],
                           self.client, self.database, chat.load_instructions())
-        self.assertIn("about.personal.md", {s["source"] for s in result["sources"]})
+        self.assertEqual(result["sources"], [])
+        context = self.client.responses.create.call_args.kwargs["input"][-1]["content"]
+        self.assertIn("Likes candle making.", context)
 
 
 if __name__ == "__main__":

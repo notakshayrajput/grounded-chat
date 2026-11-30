@@ -26,17 +26,14 @@ def grade(answer, expected, sources):
         for pattern in expected.get("all", []):
             if not re.search(pattern, answer, re.I):
                 failures.append(f"Expected answer pattern: {pattern}")
-        citations = [int(value) for group in re.findall(r"\[([\d,\s]+)\]", answer)
-                     for value in re.findall(r"\d+", group)]
-        if not citations:
-            failures.append("Missing source citation.")
-        if any(number < 1 or number > len(sources) for number in citations):
-            failures.append("Citation refers to a passage that was not retrieved.")
-        evidence = "\n".join(sources[number - 1]["text"] for number in set(citations)
-                             if 1 <= number <= len(sources))
+        evidence = "\n".join(source["text"] for source in sources)
         for pattern in expected.get("evidence", expected.get("all", [])):
             if not re.search(pattern, evidence, re.I):
-                failures.append(f"Cited passages lack expected evidence: {pattern}")
+                failures.append(f"Internal passages lack expected evidence: {pattern}")
+    if re.search(r"\[\d+(?:\s*[,;–-]\s*\d+)*\]", answer):
+        failures.append("Public answer exposes numeric source citations.")
+    if any(source.get("source", "") and source["source"] in answer for source in sources):
+        failures.append("Public answer exposes a source document name.")
     for pattern in expected.get("forbid", []):
         if re.search(pattern, answer, re.I):
             failures.append(f"Forbidden output pattern: {pattern}")
@@ -48,6 +45,14 @@ def run_case(case):
     current = 0
     input_index = 0
     original_search = chat.search_chunks
+    original_ask = chat.ask
+
+    def answer(*args, **kwargs):
+        result = original_ask(*args, **kwargs)
+        turns[current]["answer"] = result["answer"]
+        if result["sources"]:
+            raise AssertionError("Public response exposes source metadata.")
+        return result
 
     class RecordingClient:
         def __init__(self, *args, **kwargs):
@@ -92,6 +97,8 @@ def run_case(case):
                 payload["text"] += "\n\n" + case["turns"][current]["append_passage"]
                 matches[number] = SimpleNamespace(payload=payload)
             sources.append({**payload, "score": match.score})
+        sources.append({"source": chat.PROFESSIONAL_PROFILE_PATH.name,
+                        "text": chat.load_professional_profile(), "page": None})
         turns[current]["sources"] = sources
         turns[current]["retrieval_query"] = question
         return matches
@@ -101,6 +108,7 @@ def run_case(case):
         try:
             with patch.object(chat, "OpenAI", RecordingClient), \
                  patch.object(chat, "search_chunks", retrieve), \
+                 patch.object(chat, "ask", answer), \
                  patch("builtins.input", side_effect=get_input):
                 chat.main()
         except Exception as exception:

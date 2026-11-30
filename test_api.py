@@ -32,6 +32,7 @@ class APITests(unittest.TestCase):
         self.stack.enter_context(patch.dict(os.environ, {
             "OPENAI_API_KEY": "sk-offline-test", "API_ACCESS_KEY": "test-server-key",
             "API_REQUESTS_PER_MINUTE": "100", "CORS_ORIGINS": "http://localhost:3000",
+            "QDRANT_URL": "", "QDRANT_API_KEY": "",
         }))
         self.stack.enter_context(patch.object(api, "get_database_path", return_value=self.folder))
         self.stack.enter_context(patch.object(search, "VECTOR_SIZE", 3))
@@ -59,8 +60,7 @@ class APITests(unittest.TestCase):
     def test_answer_and_sources(self):
         response = self.http.post("/chat", json={"message": "Which language?"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"answer": "Python [1]", "sources": [
-            {"id": 1, "source": "example.md", "page": None}]})
+        self.assertEqual(response.json(), {"answer": "Python", "sources": []})
         request = self.provider.responses.create.call_args.kwargs
         self.assertIn("Guardrails", request["instructions"])
         self.assertIn("The example uses Python.", request["input"][0]["content"])
@@ -144,10 +144,20 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.http.post("/chat", json={"message": "Question"}).status_code, 502)
 
     def test_no_matching_chunks(self):
-        with patch.object(chat, "search_chunks", return_value=[]):
+        with patch.object(chat, "search_chunks", return_value=[]), \
+             patch.object(chat, "load_professional_profile", return_value=""):
             response = self.http.post("/chat", json={"message": "Question"})
         self.assertEqual(response.json(), {"answer": chat.UNKNOWN_ANSWER, "sources": []})
         self.provider.responses.create.assert_not_called()
+
+    def test_profile_answers_when_vector_results_are_empty(self):
+        self.provider.responses.create.return_value.output_text = "He has 5 years of ASP.NET experience. [1]"
+        with patch.object(chat, "search_chunks", return_value=[]):
+            response = self.http.post("/chat", json={"message": "Does he have ASP.NET experience?"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"answer": "He has 5 years of ASP.NET experience.", "sources": []})
+        self.assertIn("ASP.NET, ASP.NET Web Forms, MVC, .NET, and C#: 5 years of experience",
+                      self.provider.responses.create.call_args.kwargs["input"][-1]["content"])
 
     def test_cors_allowed_origin(self):
         response = self.http.options("/chat", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"})
@@ -169,6 +179,19 @@ class APITests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 with TestClient(api.create_app()):
                     pass
+
+    def test_azure_requires_api_key(self):
+        with patch.dict(os.environ, {"WEBSITE_HOSTNAME": "example.azurewebsites.net", "API_ACCESS_KEY": ""}):
+            with self.assertRaisesRegex(RuntimeError, "API_ACCESS_KEY"):
+                with TestClient(api.create_app()):
+                    pass
+
+    def test_database_failure_is_sanitized(self):
+        from qdrant_client.http.exceptions import ResponseHandlingException
+        with patch.object(chat, "search_chunks", side_effect=ResponseHandlingException(Exception("private-cluster-detail"))):
+            response = self.http.post("/chat", json={"message": "Question"})
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("private-cluster-detail", response.text)
 
 
 if __name__ == "__main__":

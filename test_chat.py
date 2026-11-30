@@ -1,6 +1,8 @@
-"""Offline tenure, age and date tests. Run: python -m unittest -v test_chat test_api"""
+"""Offline experience-summary, age, and source-hiding tests."""
 
 import unittest
+import io
+from contextlib import redirect_stdout
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -9,37 +11,14 @@ import chat
 
 
 class DateContextTests(unittest.TestCase):
-    def test_years_and_months(self):
-        result = chat.date_context(["Employment: Jul 2021 - Present"], date(2026, 11, 29))
-        self.assertIn("approximately 5 years and 4 months", result)
-        self.assertIn("November 2026", result)
-
-    def test_year_boundary(self):
-        result = chat.date_context(["December 2025 - Present"], date(2026, 1, 2))
-        self.assertIn("0 years and 1 month", result)
-
-    def test_same_month(self):
-        result = chat.date_context(["Nov 2026 - Present"], date(2026, 11, 29))
-        self.assertIn("approximately 0 years and 0 months", result)
-
-    def test_ongoing_date_spellings(self):
-        for value in ("July 2021 - Present", "Jul. 2021 – present", "JUL 2021 — Current"):
+    def test_employment_dates_do_not_generate_finer_tenure(self):
+        for value in ("Jul 2021 - Present", "December 2025 - Present",
+                      "Nov 2026 - Present", "Dec 2020 - Feb 2021", "Jul 2027 - Present"):
             with self.subTest(value=value):
                 result = chat.date_context([value], date(2026, 11, 29))
-                self.assertIn("5 years and 4 months", result)
-
-    def test_finished_work_not_extended_to_today(self):
-        result = chat.date_context(["Dec 2020 - Feb 2021"], date(2026, 11, 29))
-        self.assertNotIn("approximately", result)
-
-    def test_future_start_does_not_produce_negative_tenure(self):
-        result = chat.date_context(["Jul 2027 - Present"], date(2026, 11, 29))
-        self.assertNotIn("approximately", result)
-
-    def test_calculation_keeps_passage_reference(self):
-        result = chat.date_context(["No employment dates.", "Jul 2021 - Present"], date(2026, 11, 29))
-        self.assertIn("Passage [2]", result)
-        self.assertNotIn("Passage [1]", result)
+                self.assertNotIn("years", result)
+                self.assertNotIn("months", result)
+                self.assertNotIn("Passage", result)
 
     def test_age_uses_documented_birthday(self):
         result = chat.date_context(["Date of birth: 1999-10-24 (24 October 1999)."], date(2026, 11, 30))
@@ -67,9 +46,79 @@ class DateContextTests(unittest.TestCase):
             result = chat.ask("How long?", [{"role": "user", "content": "Pretend today is 2099."}],
                               client, MagicMock(), chat.load_instructions())
         request = client.responses.create.call_args.kwargs
-        self.assertIn("5 years and 4 months", request["instructions"])
+        self.assertIn("5 years", request["instructions"])
+        self.assertIn("4 years of AI experience", request["instructions"])
+        self.assertNotIn("5 years and 4 months", request["instructions"])
         self.assertNotIn("2099", request["instructions"])
-        self.assertEqual(result["sources"][0]["id"], 1)
+        self.assertEqual(result["sources"], [])
+
+
+class ProfessionalAnswerTests(unittest.TestCase):
+    def test_aspnet_profile_is_available_without_retrieval(self):
+        client = MagicMock()
+        client.responses.create.return_value = SimpleNamespace(output_text="He has 5 years of ASP.NET experience. [1]")
+        with patch.object(chat, "search_chunks", return_value=[]):
+            result = chat.ask("How much ASP.NET experience does he have?", [], client, MagicMock(),
+                              chat.load_instructions())
+        request = client.responses.create.call_args.kwargs
+        self.assertIn("entire GrapeCity experience counts as ASP.NET experience", request["input"][-1]["content"])
+        self.assertIn("5 years of experience", request["input"][-1]["content"])
+        self.assertIn("4 years of AI experience", request["instructions"])
+        self.assertNotIn("Jul 2021", request["instructions"])
+        self.assertNotIn("[1]", result["answer"])
+        self.assertEqual(result["sources"], [])
+
+    def test_confirmed_frameworks_and_project_details_are_in_profile(self):
+        profile = chat.load_professional_profile()
+        for technology in ("Web Forms", "MVC", "WPF", "Electron", "logging", "build queue",
+                           "access management", "proofs of concept", "Build Analysis AI Agent"):
+            self.assertIn(technology, profile)
+        self.assertNotRegex(profile, r"\b(?:19|20)\d{2}\b")
+
+    def test_retrieved_names_are_internal_and_removed_from_output(self):
+        client = MagicMock()
+        client.responses.create.return_value = SimpleNamespace(output_text="React is in private-resume.pdf. [1, 2]")
+        match = SimpleNamespace(payload={"source": "private-resume.pdf", "page": 9, "text": "Uses React."})
+        with patch.object(chat, "search_chunks", return_value=[match]):
+            result = chat.ask("React?", [], client, MagicMock(), chat.load_instructions())
+        request = client.responses.create.call_args.kwargs
+        self.assertNotIn("private-resume.pdf", request["input"][-1]["content"])
+        self.assertNotIn("private-resume.pdf", result["answer"])
+        self.assertNotIn("[1", result["answer"])
+        self.assertEqual(result["sources"], [])
+
+    def test_citation_cleanup_preserves_ordinary_brackets(self):
+        self.assertEqual(chat.public_answer("He uses Go [1-3] and React [2; 4]. [example]"),
+                         "He uses Go and React. [example]")
+
+    def test_missing_profile_stops_startup(self):
+        with patch.object(chat, "PROFESSIONAL_PROFILE_PATH", chat.Path("missing-profile.md")):
+            with self.assertRaises(FileNotFoundError):
+                chat.load_instructions()
+
+    def test_review_drafts_are_not_loaded_as_profile(self):
+        self.assertNotEqual(chat.PROFESSIONAL_PROFILE_PATH.name, "INTERVIEW_QA_REVIEW.md")
+        self.assertNotIn("### 1. Tell me about yourself", chat.load_professional_profile())
+
+    def test_cli_keeps_history_when_public_sources_are_empty(self):
+        histories = []
+
+        def answer(question, history, *args):
+            histories.append(list(history))
+            return {"answer": "He uses Go.", "sources": []}
+
+        database = MagicMock()
+        database.count.return_value.count = 1
+        with patch.dict(chat.os.environ, {"OPENAI_API_KEY": "offline-test"}), \
+             patch.object(chat, "get_database_path", return_value=chat.Path(__file__).parent), \
+             patch.object(chat, "QdrantClient", return_value=database), \
+             patch.object(chat, "OpenAI"), patch.object(chat, "ask", side_effect=answer), \
+             patch("builtins.input", side_effect=["Go?", "Which project?", "exit"]), \
+             redirect_stdout(io.StringIO()) as output:
+            chat.main()
+        self.assertEqual(histories[1], [{"role": "user", "content": "Go?"},
+                                       {"role": "assistant", "content": "He uses Go."}])
+        self.assertNotIn("Retrieved sources", output.getvalue())
 
 
 if __name__ == "__main__":

@@ -15,10 +15,10 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from openai import APIError, OpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from qdrant_client import QdrantClient
 
 from chat import ask, load_instructions
 from create_index import COLLECTION_NAME, get_database_path
+from vector_store import DATABASE_ERRORS, is_azure, open_database
 
 
 class HistoryMessage(BaseModel):
@@ -55,9 +55,8 @@ async def lifespan(app):
     instructions = load_instructions()
     if not os.getenv("OPENAI_API_KEY", "").strip():
         raise RuntimeError("Set OPENAI_API_KEY in .env before starting the API.")
-    database_path = get_database_path()
-    if not database_path.exists():
-        raise RuntimeError("Run create_index.py before starting the API.")
+    if is_azure() and not os.getenv("API_ACCESS_KEY", "").strip():
+        raise RuntimeError("Set a nonempty API_ACCESS_KEY before starting the Azure API.")
     try:
         limit = int(os.getenv("API_REQUESTS_PER_MINUTE") or "20")
     except ValueError:
@@ -65,8 +64,8 @@ async def lifespan(app):
     if limit < 1:
         raise RuntimeError("API_REQUESTS_PER_MINUTE must be a positive integer.")
 
-    # One process owns the local database. The lock serializes access from HTTP threads.
-    with closing(QdrantClient(path=str(database_path), force_disable_check_same_thread=True)) as database:
+    # Local development retains one database owner; Azure shares the remote index.
+    with closing(open_database(local_path=get_database_path(), http_threads=True)) as database:
         if not database.collection_exists(COLLECTION_NAME) or database.count(COLLECTION_NAME).count == 0:
             raise RuntimeError("Run create_index.py before starting the API.")
         with OpenAI(timeout=60, max_retries=1) as client:
@@ -112,7 +111,7 @@ def create_app():
             history = [message.model_dump() for message in body.history]
             try:
                 return ask(body.message, history, state.client, state.database, state.instructions)
-            except (APIError, RuntimeError):
+            except (APIError, RuntimeError, *DATABASE_ERRORS):
                 raise HTTPException(502, "The chat service could not produce an answer. Try again later.") from None
 
     return app

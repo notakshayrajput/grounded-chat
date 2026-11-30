@@ -86,7 +86,8 @@ document folder inside the repository, add that folder to `.gitignore` too.
 
 Type your question when prompted. Type `exit` or `quit`, or press Ctrl+C, to stop.
 The chatbot retrieves passages from the saved index and is instructed to answer
-using those passages, cite their numbered sources, and decline unsupported questions.
+using those passages and the owner-confirmed professional profile. Chat does not display
+source documents, filenames, page numbers, or citations.
 These prompt instructions reduce unsupported answers but do not guarantee accuracy.
 
 ## Important commands
@@ -149,9 +150,8 @@ $reply = Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -Headers
 $reply
 ```
 
-A response contains `answer` and `sources`. Each retrieved source has an `id`,
-`source` filename and optional PDF `page`; citation `[1]` refers to source ID 1.
-Source metadata describes retrieved passages, not necessarily every passage used.
+A response contains `answer` and `sources`. The `sources` array is always empty for
+backward compatibility; document metadata and numeric citations stay out of public chat.
 
 ### Conversation context
 
@@ -169,7 +169,7 @@ $body = @{ message = "Is React included among his technologies?"; history = $his
 Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -Headers $headers -ContentType "application/json" -Body $body
 ```
 
-- Send only `role` and `content` in history. Store source metadata separately for display.
+- Send only `role` and `content` in history. Do not display source metadata.
 - History accepts only `user` and `assistant` roles, up to 10 messages, 4,000 characters
   per message and 12,000 characters total. Drop oldest messages when necessary.
 - The new `message` is limited to 2,000 characters. Invalid requests return HTTP 422.
@@ -224,11 +224,15 @@ Run the offline API tests (no paid model calls):
 See [Azure setup](AZURE_SETUP.md) for the local Functions host and required Azure
 settings. The wrapper preserves the existing API routes and conversation handling.
 Cloud vector storage must be configured before deployment.
+The API now supports managed Qdrant through `QDRANT_URL` and `QDRANT_API_KEY`.
+Use `publish_index.py` to copy the completed local index without re-embedding,
+then `deploy/Deploy-Azure.ps1` to deploy the protected API. See the Azure guide
+for the provisioned resources, secrets, cost target, and portfolio connection.
 
 ## Live chatbot checks
 
-`evaluate_chat.py` runs real CLI conversations and checks expected facts, source
-citations, refusal responses and follow-up scenarios. This makes paid API calls.
+`evaluate_chat.py` runs real CLI conversations and checks expected facts, internal
+evidence, hidden source metadata, refusal responses and follow-up scenarios. This makes paid API calls.
 Provide a private JSON scenario file:
 
 ```powershell
@@ -254,9 +258,11 @@ Assertions help find regressions; review answers for extra unsupported claims.
 | `.funcignore` | Files excluded from Azure publishing |
 | `AZURE_SETUP.md` | Local Functions commands and cloud settings |
 | `test_api.py` | Offline API, context-isolation and validation checks |
-| `test_chat.py` | Month-based tenure calculations and date-source checks |
+| `test_chat.py` | Owner-confirmed experience summaries, age calculations, and source hiding |
 | `test_search.py` | Personal-profile metadata, filtering and conversation transitions |
-| `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
+| `guardrails.md` | Editable grounding rules, source hiding, and untrusted instructions |
+| `professional_profile.md` | Curated owner-confirmed facts supplied on every question, including ASP.NET tenure |
+| `INTERVIEW_QA_REVIEW.md` | Private review draft; not indexed or deployed |
 | `read_pdf.py` | Load PDF, Markdown and text with source metadata |
 | `chunk_text.py` | Split text into overlapping chunks |
 | `create_index.py` | Create/rebuild embeddings and save the Qdrant index |
@@ -266,13 +272,21 @@ Assertions help find regressions; review answers for extra unsupported claims.
 
 The default personality is professional and approachable. Ask Akshay speaks about
 Akshay in the third person, answers recruiter questions directly, and adds one or two
-relevant documented details. Ongoing month/year employment ranges are converted to
-approximate years/months in Python using the current date in India, with an as-of date.
+relevant documented details. Experience answers use the owner's confirmed summaries:
+5 years for professional and listed non-AI technology experience, and 4 years for AI.
+Specific dates and month counts stay out of experience answers. Age calculation still
+uses the current date in India when personal age questions are asked.
 
 To change role and tone, edit `SYSTEM_PROMPT` near the top of `chat.py`.
 Edit `guardrails.md` to change grounding and safety rules; `UNKNOWN_ANSWER` in `chat.py`
 defines the fallback response. Restart chat to load edits; no index rebuild is needed.
-Chat startup stops if the guardrails file is missing, unreadable or empty.
+Chat startup stops if the guardrails or professional profile is missing, unreadable or empty.
+`professional_profile.md` is read for every question, so approved fact edits need no
+index rebuild. This profile confirms 5 years for ASP.NET, React, Angular, Go, and the
+other listed non-AI technologies, and 4 years for AI tools and workflows. These totals
+do not establish experience with unlisted technologies or the age of each project.
+Keep unreviewed interview drafts outside the knowledge-base. Promote only approved
+facts into the profile; the Azure package explicitly includes this runtime file.
 Changing the embedding model or chunking settings requires rebuilding the index.
 
 ## Common setup issues
