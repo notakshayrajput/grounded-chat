@@ -82,8 +82,8 @@ def run_case(case):
         input_index += 1
         return case["turns"][current]["question"]
 
-    def retrieve(question, client, database):
-        matches = original_search(question, client, database)
+    def retrieve(question, client, database, **kwargs):
+        matches = original_search(question, client, database, **kwargs)
         sources = []
         for number, match in enumerate(matches):
             payload = dict(match.payload)

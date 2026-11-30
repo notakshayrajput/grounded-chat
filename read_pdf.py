@@ -30,11 +30,13 @@ def read_documents(folder=KNOWLEDGE_BASE):
 
     documents = []
     for file_path in files:
+        # Personal notes are opt-in at retrieval time, based on the filename.
+        scope = "personal" if file_path.name.lower().endswith(".personal.md") else "professional"
         try:
             if file_path.suffix.lower() in {".md", ".txt"}:
                 text = file_path.read_text(encoding="utf-8-sig").strip()
                 if text:
-                    documents.append({"text": text, "source": file_path.name, "page": None})
+                    documents.append({"text": text, "source": file_path.name, "page": None, "scope": scope})
                 else:
                     print(f"{file_path.name}: This file is empty.")
                 continue
@@ -48,7 +50,7 @@ def read_documents(folder=KNOWLEDGE_BASE):
                 text = (page.extract_text() or "").strip()
                 if text:
                     documents.append({
-                        "text": text, "source": file_path.name, "page": page_number
+                        "text": text, "source": file_path.name, "page": page_number, "scope": scope
                     })
                 else:
                     print(f"{file_path.name}, page {page_number}: No text found. It may need OCR.")

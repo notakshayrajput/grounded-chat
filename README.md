@@ -61,6 +61,19 @@ Put `.pdf`, `.md` or `.txt` files directly inside the configured folder. Subfold
 are not scanned. Save Markdown/text files as UTF-8. Scanned PDFs need OCR first;
 encrypted PDFs are skipped.
 
+Name optional personal profiles `*.personal.md` (for example,
+`about_akshay.personal.md`). The loader marks these chunks as personal, and retrieval
+excludes them by default. Questions naming hobbies, books, travel, relocation, or
+other supported personal topics can retrieve them; short follow-ups such as
+"Which ones?" can continue the immediately preceding personal topic. General
+introductions and recruiter questions stay professional, including after a hobby
+discussion. This is conservative keyword routing, not authentication or a private
+vault: only put information here that visitors may ask about. If an unusual wording
+misses a personal topic, name the topic explicitly.
+
+After adding, replacing, or renaming documents, rebuild the index and restart the
+CLI/API. Keep outdated resumes outside the scanned folder to avoid conflicting facts.
+
 `.env`, `knowledge-base/` and `storage/` are ignored by Git. If you choose another
 document folder inside the repository, add that folder to `.gitignore` too.
 
@@ -203,7 +216,7 @@ storage; the conversation API can remain stateless.
 Run the offline API tests (no paid model calls):
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest -v test_chat test_api
+.\.venv\Scripts\python.exe -m unittest -v test_chat test_api test_search
 ```
 
 ## Azure Functions
@@ -242,6 +255,7 @@ Assertions help find regressions; review answers for extra unsupported claims.
 | `AZURE_SETUP.md` | Local Functions commands and cloud settings |
 | `test_api.py` | Offline API, context-isolation and validation checks |
 | `test_chat.py` | Month-based tenure calculations and date-source checks |
+| `test_search.py` | Personal-profile metadata, filtering and conversation transitions |
 | `guardrails.md` | Editable rules for document scope, citations and untrusted instructions |
 | `read_pdf.py` | Load PDF, Markdown and text with source metadata |
 | `chunk_text.py` | Split text into overlapping chunks |

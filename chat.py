@@ -4,7 +4,7 @@ import calendar
 import os
 import re
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -43,7 +43,7 @@ def load_instructions():
 
 
 def date_context(passages, today=None):
-    """Compute month-based ongoing tenure from retrieved dates, using India time."""
+    """Compute ongoing tenure and age from retrieved dates, using India time."""
     today = today or datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     notes = [f"Current date: {today.isoformat()} (Asia/Calcutta)."]
     months = {name.lower(): number for number in range(1, 13)
@@ -52,6 +52,14 @@ def date_context(passages, today=None):
     names = "|".join(re.escape(name) for name in months)
     pattern = rf"\b({names})\.?\s+(\d{{4}})\s*[-–—]\s*(?:present|current|now)\b"
     for number, passage in enumerate(passages, 1):
+        for value in re.findall(r"\bDate of birth:\s*(\d{4}-\d{2}-\d{2})\b", passage, flags=re.I):
+            try:
+                birthday = date.fromisoformat(value)
+            except ValueError:
+                continue
+            age = today.year - birthday.year - ((today.month, today.day) < (birthday.month, birthday.day))
+            if age >= 0:
+                notes.append(f"Passage [{number}], date of birth {value}: {age} years old as of {today.isoformat()}.")
         for month, year in re.findall(pattern, passage, flags=re.I):
             elapsed = (today.year - int(year)) * 12 + today.month - months[month.lower()]
             if elapsed < 0:
@@ -70,7 +78,11 @@ def ask(question, history, client, database, instructions):
     """Answer one question; all conversation history belongs to the caller."""
     history = history[-10:]
     recent_questions = [m["content"] for m in history if m["role"] == "user"][-2:]
-    matches = search_chunks("\n".join(recent_questions + [question]), client, database)
+    matches = search_chunks(
+        "\n".join(recent_questions + [question]), client, database,
+        current_question=question,
+        previous_question=recent_questions[-1] if recent_questions else "",
+    )
     if not matches:
         return {"answer": UNKNOWN_ANSWER, "sources": []}
 

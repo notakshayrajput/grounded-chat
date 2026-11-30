@@ -1,4 +1,4 @@
-"""Offline tenure/date tests. Run: python -m unittest -v test_chat test_api"""
+"""Offline tenure, age and date tests. Run: python -m unittest -v test_chat test_api"""
 
 import unittest
 from datetime import date
@@ -40,6 +40,21 @@ class DateContextTests(unittest.TestCase):
         result = chat.date_context(["No employment dates.", "Jul 2021 - Present"], date(2026, 11, 29))
         self.assertIn("Passage [2]", result)
         self.assertNotIn("Passage [1]", result)
+
+    def test_age_uses_documented_birthday(self):
+        result = chat.date_context(["Date of birth: 1999-10-24 (24 October 1999)."], date(2026, 11, 30))
+        self.assertIn("27 years old as of 2026-11-30", result)
+
+    def test_age_changes_on_birthday(self):
+        for today, expected in ((date(2027, 10, 23), 27), (date(2027, 10, 24), 28)):
+            with self.subTest(today=today):
+                result = chat.date_context(["Date of birth: 1999-10-24"], today)
+                self.assertIn(f"{expected} years old", result)
+
+    def test_invalid_or_future_birthdate_has_no_calculated_age(self):
+        for value in ("1999-02-31", "2099-10-24"):
+            with self.subTest(value=value):
+                self.assertNotIn("years old", chat.date_context([f"Date of birth: {value}"], date(2026, 11, 30)))
 
     def test_model_gets_server_dates_not_visitor_claimed_date(self):
         client = MagicMock()
