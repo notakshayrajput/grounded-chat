@@ -281,8 +281,10 @@ To change role and tone, edit `SYSTEM_PROMPT` near the top of `chat.py`.
 Edit `guardrails.md` to change grounding and safety rules; `UNKNOWN_ANSWER` in `chat.py`
 defines the fallback response. Restart chat to load edits; no index rebuild is needed.
 Chat startup stops if the guardrails or professional profile is missing, unreadable or empty.
-`professional_profile.md` is read for every question, so approved fact edits need no
-index rebuild. This profile confirms 5 years for ASP.NET, React, Angular, Go, and the
+`professional_profile.md` is read for every question, so approved fact edits apply
+directly to answers. The index builder also includes this profile as professional
+content: rebuild and run `publish_index.py` to synchronize approved facts to Qdrant.
+This profile confirms 5 years for ASP.NET, React, Angular, Go, and the
 other listed non-AI technologies, and 4 years for AI tools and workflows. These totals
 do not establish experience with unlisted technologies or the age of each project.
 Keep unreviewed interview drafts outside the knowledge-base. Promote only approved

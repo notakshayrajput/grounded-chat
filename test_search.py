@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 from qdrant_client import QdrantClient, models
 
 import chat
+import create_index
 import search
 from chunk_text import chunk_documents
 from read_pdf import read_documents
@@ -56,6 +57,34 @@ class PersonalContextTests(unittest.TestCase):
         })
         chunks = chunk_documents(documents, chunk_size=8, overlap=2)
         self.assertTrue(all(c["scope"] == ("personal" if c["source"] == "about.PERSONAL.MD" else "professional") for c in chunks))
+
+
+class IndexDocumentTests(unittest.TestCase):
+    def test_index_includes_current_profile_but_not_review_draft(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            (knowledge / "resume.md").write_text("Career background.", encoding="utf-8")
+            profile = root / "professional_profile.md"
+            profile.write_text("5 years of experience; 4 years of AI experience.", encoding="utf-8")
+            (root / "INTERVIEW_QA_REVIEW.md").write_text("Unapproved draft.", encoding="utf-8")
+            with patch.object(create_index, "PROFESSIONAL_PROFILE_PATH", profile), \
+                 patch.object(create_index, "read_documents", side_effect=lambda: read_documents(knowledge)):
+                documents = create_index.read_index_documents()
+        self.assertEqual({d["source"] for d in documents}, {"resume.md", "professional_profile.md"})
+        chunks = chunk_documents(documents)
+        indexed_profile = next(c for c in chunks if c["source"] == "professional_profile.md")
+        self.assertEqual(indexed_profile["scope"], "professional")
+        self.assertIn("4 years of AI experience", indexed_profile["text"])
+
+    def test_empty_profile_does_not_replace_the_index(self):
+        with TemporaryDirectory() as folder:
+            profile = Path(folder) / "professional_profile.md"
+            profile.write_text(" ", encoding="utf-8")
+            with patch.object(create_index, "PROFESSIONAL_PROFILE_PATH", profile):
+                with self.assertRaisesRegex(ValueError, "empty"):
+                    create_index.read_index_documents()
 
 
 class RetrievalFilterTests(unittest.TestCase):

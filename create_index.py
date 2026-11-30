@@ -17,6 +17,19 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 VECTOR_SIZE = 1536
 DATABASE_PATH = Path(__file__).parent / "storage"
 COLLECTION_NAME = "knowledge_base"
+PROFESSIONAL_PROFILE_PATH = Path(__file__).with_name("professional_profile.md")
+
+
+def read_index_documents():
+    """Index the knowledge folder plus the current owner-confirmed profile."""
+    profile = PROFESSIONAL_PROFILE_PATH.read_text(encoding="utf-8-sig").strip()
+    if not profile:
+        raise ValueError("professional_profile.md is empty.")
+    documents = [document for document in read_documents()
+                 if document["source"] != PROFESSIONAL_PROFILE_PATH.name]
+    documents.append({"text": profile, "source": PROFESSIONAL_PROFILE_PATH.name,
+                      "page": None, "scope": "professional"})
+    return documents
 
 
 def get_database_path():
@@ -41,7 +54,7 @@ def main(argv=None):
                 print("Use --rebuild after changing your documents or knowledge-base folder.")
                 return 0
 
-    chunks = chunk_documents(read_documents())
+    chunks = chunk_documents(read_index_documents())
     if not chunks:
         print("No text chunks to index.")
         return 0
